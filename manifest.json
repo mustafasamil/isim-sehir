@@ -1,15 +1,13 @@
 {
-  "name": "İsim Şehir — Arkadaş Odası",
+  "background_color": "#c8281e",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "İsim Şehir",
+  "orientation": "any",
+  "scope": "/",
   "short_name": "İsim Şehir",
   "start_url": "/",
-  "display": "standalone",
-  "background_color": "#FDF8FB",
-  "theme_color": "#780037",
-  "icons": [
-    {
-      "src": "https://cdn-icons-png.flaticon.com/512/3406/3406886.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
-  ]
+  "theme_color": "#991b1b",
+  "description": "Arkadaş grupları için online isim şehir oyunu",
+  "id": "isim-sehir"
 }
