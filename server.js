@@ -31,7 +31,6 @@ const ALL_CATEGORIES = [
 
 const TURKISH_LETTERS = 'ABCÇDEFGHIİJKLMNOÖPRSŞTUÜVYZ'.split('');
 
-// Katman 1A: Türkiye'nin 81 İli
 const TURKISH_CITIES = new Set([
     'ADANA', 'ADIYAMAN', 'AFYONKARAHİSAR', 'AFYON', 'AĞRI', 'AMASYA', 'ANKARA', 'ANTALYA',
     'ARTVİN', 'AYDIN', 'BALIKESİR', 'BİLECİK', 'BİNGÖL', 'BİTLİS', 'BOLU', 'BURDUR',
@@ -46,7 +45,6 @@ const TURKISH_CITIES = new Set([
     'BARTIN', 'ARDAHAN', 'IĞDIR', 'YALOVA', 'KARABÜK', 'KİLİS', 'OSMANİYE', 'DÜZCE'
 ]);
 
-// Katman 1B: Dünya Ülkeleri (Türkçe resmi ve yaygın adlarıyla)
 const WORLD_COUNTRIES = new Set([
     'AFGANİSTAN', 'ALMANYA', 'AMERİKA', 'AMERİKA BİRLEŞİK DEVLETLERİ', 'ABD', 'ANDORRA',
     'ANGOLA', 'ANTİGUA VE BARBUDA', 'ARJANTİN', 'ARNAVUTLUK', 'AVUSTRALYA', 'AVUSTURYA',
@@ -90,12 +88,14 @@ function generateRoomCode() {
     return code;
 }
 
-// Sunucu dil paketinden bağımsız GARANTİ Türkçe BÜYÜK harf dönüşümü
 function normalizeTr(text) {
     if (!text || typeof text !== 'string') return '';
     return text
         .trim()
         .replace(/\s+/g, ' ')
+        .replace(/[âÂ]/g, 'A')
+        .replace(/[îÎ]/g, 'İ')
+        .replace(/[ûÛ]/g, 'U')
         .replace(/i/g, 'İ')
         .replace(/ı/g, 'I')
         .replace(/ş/g, 'Ş')
@@ -106,12 +106,14 @@ function normalizeTr(text) {
         .toUpperCase();
 }
 
-// Sunucu dil paketinden bağımsız GARANTİ Türkçe KÜÇÜK harf dönüşümü
 function lowerTr(text) {
     if (!text || typeof text !== 'string') return '';
     return text
         .trim()
         .replace(/\s+/g, ' ')
+        .replace(/Â/g, 'â')
+        .replace(/Î/g, 'î')
+        .replace(/Û/g, 'û')
         .replace(/İ/g, 'i')
         .replace(/I/g, 'ı')
         .replace(/Ş/g, 'ş')
@@ -130,7 +132,6 @@ function isPlausibleTurkishWord(normWord) {
     return true;
 }
 
-// Katman 3: TDK Güncel Sözlük (Yedek Doğrulama)
 async function checkTdkWord(word) {
     const query = lowerTr(word);
     if (!query) return false;
@@ -155,10 +156,13 @@ async function checkTdkWord(word) {
     }
 }
 
-// Katman 2: Gemini API Toplu Akıllı Hakem (Tüm odadaki cevapları tek istekte kategoriye göre denetler)
 async function judgeWithGemini(itemsToJudge) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || itemsToJudge.length === 0) return null;
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey) {
+        console.warn('UYARI: GEMINI_API_KEY ortam değişkeni tanımlı değil! Yedek sisteme geçiliyor.');
+        return null;
+    }
+    if (itemsToJudge.length === 0) return null;
 
     const promptPayload = itemsToJudge.map((item, idx) => ({
         id: idx,
@@ -169,12 +173,12 @@ async function judgeWithGemini(itemsToJudge) {
     const systemPrompt = `Sen adil, titiz ve Türkçe diline hakim bir "İsim Şehir" oyunu başhakemisin.
 Sana verilen JSON listesindeki her bir cevabın, belirtilen kategoriye gerçek ve anlamlı biçimde ait olup olmadığını denetle.
 Kurallar:
-- "İsim": Gerçek insan isimleri (İsmail, İbrahim, Ayşe, Mehmet vb.) geçerlidir. Eşya/hayvan adı olan ama insan ismi olmayan kelimeleri reddet.
+- "İsim": Gerçek insan isimleri (İsmail, İbrahim, Ayşe, Mehmet vb.) geçerlidir. Eşya, şehir veya hayvan adı olan ama insan ismi olmayan kelimeleri (ör. Bolu, Masa) kesinlikle false yap.
 - "Şehir": Türkiye illeri veya dünyadaki gerçek şehir/başkent adları geçerlidir.
 - "Ülke": Gerçek ülke adları geçerlidir.
 - "Hayvan": Gerçek hayvan türleri (Kutup Ayısı, İguana, Serçe vb.) geçerlidir.
-- "Bitki": Çiçek, ağaç, sebze, meyve veya bitki adları geçerlidir.
-- "Eşya": Günlük nesne, alet, mobilya veya cihaz adları geçerlidir (insan isimlerini reddet).
+- "Bitki": Çiçek, ağaç, sebze, meyve veya bitki adları geçerlidir (sayıları veya sıfatları false yap).
+- "Eşya": Günlük nesne, alet, mobilya veya cihaz adları geçerlidir (insan isimlerini veya sıfatları false yap).
 - "Yemek": Türk veya dünya mutfağına ait yemek, tatlı, çorba adları (İskender, Ali Nazik, Mantı vb.) geçerlidir.
 - "Film / Dizi": Gerçek sinema filmi, dizi veya çizgi film adları geçerlidir.
 - "Meslek": Gerçek meslek veya unvan adları geçerlidir.
@@ -183,54 +187,66 @@ Kurallar:
 Sadece şu JSON formatında yanıt ver:
 {"results": [{"id": 0, "valid": true}, {"id": 1, "valid": false}]}`;
 
-    try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 6500);
+    // Önce gemini-2.0-flash, başarısız olursa gemini-2.5-flash dener
+    const models = ['gemini-2.0-flash', 'gemini-2.5-flash'];
 
-        const response = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-                method: 'POST',
-                signal: controller.signal,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{
-                        parts: [{ text: `${systemPrompt}\n\nDenetlenecek Cevaplar:\n${JSON.stringify(promptPayload)}` }]
-                    }],
-                    generationConfig: {
-                        temperature: 0.1,
-                        responseMimeType: 'application/json'
-                    }
-                })
-            }
-        );
-        clearTimeout(timeout);
+    for (const modelName of models) {
+        try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 7000);
 
-        if (!response.ok) return null;
-        const data = await response.json();
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!text) return null;
-
-        const parsed = JSON.parse(text);
-        const decisionMap = new Map();
-        if (Array.isArray(parsed.results)) {
-            parsed.results.forEach(r => {
-                const original = itemsToJudge[r.id];
-                if (original) {
-                    const cacheKey = `${original.category}::${original.normWord}`;
-                    const isValid = Boolean(r.valid);
-                    aiDecisionCache.set(cacheKey, isValid);
-                    decisionMap.set(cacheKey, isValid);
+            const response = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+                {
+                    method: 'POST',
+                    signal: controller.signal,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [{ text: `${systemPrompt}\n\nDenetlenecek Cevaplar:\n${JSON.stringify(promptPayload)}` }]
+                        }],
+                        generationConfig: {
+                            temperature: 0.1,
+                            responseMimeType: 'application/json'
+                        }
+                    })
                 }
-            });
+            );
+            clearTimeout(timeout);
+
+            if (!response.ok) {
+                const errBody = await response.text();
+                console.error(`Gemini (${modelName}) HTTP Hatası:`, response.status, errBody);
+                continue;
+            }
+
+            const data = await response.json();
+            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!text) continue;
+
+            const parsed = JSON.parse(text);
+            const decisionMap = new Map();
+            if (Array.isArray(parsed.results)) {
+                parsed.results.forEach(r => {
+                    const original = itemsToJudge[r.id];
+                    if (original) {
+                        const cacheKey = `${original.category}::${original.normWord}`;
+                        const isValid = Boolean(r.valid);
+                        aiDecisionCache.set(cacheKey, isValid);
+                        decisionMap.set(cacheKey, isValid);
+                    }
+                });
+            }
+            console.log(`Gemini (${modelName}) hakem kararı başarıyla uygulandı (${decisionMap.size} kelime).`);
+            return decisionMap;
+        } catch (err) {
+            console.error(`Gemini (${modelName}) Bağlantı Hatası:`, err.message);
         }
-        return decisionMap;
-    } catch (err) {
-        return null; // Hata durumunda yedek sisteme (TDK + Sabit Liste) geç
     }
+
+    return null;
 }
 
-// Yedek Doğrulama (Gemini kapalıysa veya hata verirse devreye girer)
 async function fallbackValidate(category, normWord) {
     if (category === 'Şehir') {
         return TURKISH_CITIES.has(normWord);
@@ -253,7 +269,6 @@ async function fallbackValidate(category, normWord) {
     return false;
 }
 
-// 3 Katmanlı Ana Doğrulama Orkestratörü
 async function runAutoValidation(room) {
     const targetLetter = normalizeTr(room.currentLetter);
     room.autoValidation = {};
@@ -265,7 +280,6 @@ async function runAutoValidation(room) {
             const rawWord = ((room.answers[p.id] && room.answers[p.id][cat]) || '').trim();
             const normWord = normalizeTr(rawWord);
 
-            // Ön Eleme: Boş, yanlış harf veya bozuk karakter
             if (!normWord) {
                 room.autoValidation[p.id][cat] = { valid: false, reason: 'empty' };
                 return;
@@ -279,7 +293,6 @@ async function runAutoValidation(room) {
                 return;
             }
 
-            // Katman 1: Sabit Kesin Listeler (81 İl ve Dünya Ülkeleri anında onaylanır)
             if (cat === 'Şehir' && TURKISH_CITIES.has(normWord)) {
                 room.autoValidation[p.id][cat] = { valid: true, reason: 'valid' };
                 return;
@@ -291,7 +304,6 @@ async function runAutoValidation(room) {
                 return;
             }
 
-            // Daha önce Gemini tarafından doğrulanmışsa önbellekten al
             const cacheKey = `${cat}::${normWord}`;
             if (aiDecisionCache.has(cacheKey)) {
                 const cachedValid = aiDecisionCache.get(cacheKey);
@@ -302,7 +314,6 @@ async function runAutoValidation(room) {
                 return;
             }
 
-            // Katman 2 (Gemini API) listesine ekle (Dünya şehirleri dahil tüm açık kategoriler)
             pendingForGemini.push({
                 playerId: p.id,
                 category: cat,
@@ -314,7 +325,6 @@ async function runAutoValidation(room) {
     });
 
     if (pendingForGemini.length > 0) {
-        // Aynı kelime birden fazla oyuncuda varsa tekilleştirerek sor
         const uniqueMap = new Map();
         pendingForGemini.forEach(item => {
             if (!uniqueMap.has(item.cacheKey)) uniqueMap.set(item.cacheKey, item);
@@ -328,7 +338,6 @@ async function runAutoValidation(room) {
             if (aiResults && aiResults.has(item.cacheKey)) {
                 isValid = aiResults.get(item.cacheKey);
             } else {
-                // Katman 3: Gemini yanıt vermezse TDK + Kural yedeği çalışır
                 isValid = await fallbackValidate(item.category, item.normWord);
             }
             room.autoValidation[item.playerId][item.category] = {
@@ -397,9 +406,9 @@ function evaluateRound(room) {
             const item = evaluation[p.id].items[cat];
             if (item.status === 'valid') {
                 if (totalValidInCategory === 1) {
-                    item.points = 20; // Tek doğru bilen kişi: 20 puan
+                    item.points = 20;
                 } else {
-                    item.points = wordCounts[item.normWord] === 1 ? 10 : 5; // Farklı doğru: 10, Aynı doğru: 5
+                    item.points = wordCounts[item.normWord] === 1 ? 10 : 5;
                 }
                 evaluation[p.id].roundTotal += item.points;
             }
