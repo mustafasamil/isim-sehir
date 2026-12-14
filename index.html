@@ -880,7 +880,10 @@
 
           let badgeHtml = '<span class="px-sm py-xs rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">0 P</span>';
           let wordClass = 'text-light-error line-through';
-
+          if (item.points === 20) {
+            badgeHtml = '<span class="px-sm py-xs rounded-full bg-light-primary text-light-on-primary font-mono text-mono-sm">+20 P</span>';
+            wordClass = 'text-light-primary font-bold';
+          }
           if (item.points === 10) {
             badgeHtml = '<span class="px-sm py-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-mono text-mono-sm">+10 P</span>';
             wordClass = 'text-light-secondary font-bold';
